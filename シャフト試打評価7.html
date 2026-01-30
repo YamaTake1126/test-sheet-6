@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>ゴルフクラブ評価（配布用・評価モード固定）</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body{
+  font-family:system-ui,sans-serif;
+  margin:8px;
+  background:#f2f2f2;
+}
+h1{
+  font-size:18px;
+  text-align:center;
+}
+button{
+  font-size:14px;
+  padding:8px 10px;
+  margin:2px;
+}
+input[type=text],
+input[type=number]{
+  font-size:16px;
+  padding:6px;
+}
+
+.card{
+  background:#fff;
+  border-radius:8px;
+  padding:8px;
+  margin-bottom:10px;
+  box-shadow:0 1px 3px rgba(0,0,0,.1);
+}
+
+.header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+
+.topbox{
+  background:#fafafa;
+  border:1px solid #ddd;
+  border-radius:6px;
+  padding:6px;
+  margin-bottom:6px;
+}
+
+.fixed-name{
+  font-size:16px;
+  font-weight:bold;
+  padding:6px;
+  background:#eee;
+  border-radius:4px;
+}
+
+table{
+  width:100%;
+  border-collapse:collapse;
+}
+
+th,td{
+  border:1px solid #ccc;
+  padding:6px;
+  vertical-align:middle;
+}
+
+th{
+  background:#eee;
+  font-size:16px;
+}
+
+td.label{
+  font-size:16px;
+  font-weight:bold;
+  width:25%;
+}
+
+td.meaning{
+  font-size:14px;
+  color:#444;
+  width:35%;
+}
+
+.input-wrap{
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+.input-wrap input{
+  flex:1;
+}
+.input-wrap button{
+  width:36px;
+  height:36px;
+  padding:0;
+}
+
+.toggle-btn{
+  font-size:13px;
+}
+
+/* =====================
+   📱 スマホ最適化
+   ===================== */
+@media(max-width:600px){
+
+  h1{font-size:16px;}
+
+  table, tbody, tr, th, td{
+    display:block;
+    width:100%;
+  }
+
+  tr{
+    margin-bottom:10px;
+    border:1px solid #ddd;
+    border-radius:6px;
+    padding:6px;
+    background:#fafafa;
+  }
+
+  th{
+    display:none;
+  }
+
+  td{
+    border:none;
+    padding:4px 0;
+  }
+
+  td.label{
+    font-size:15px;
+    width:100%;
+  }
+
+  td.meaning{
+    font-size:13px;
+    width:100%;
+    color:#666;
+  }
+
+  .input-wrap{
+    flex-direction:row;
+  }
+
+  .input-wrap button{
+    width:40px;
+    height:40px;
+    font-size:18px;
+  }
+}
+</style>
+</head>
+<body>
+
+<h1>ゴルフクラブ評価</h1>
+
+<div class="topbox">
+  評価者名（必須）<br>
+  <div class="input-wrap">
+    <input type="text" id="evaluator" placeholder="例：山田 太郎" oninput="saveData()">
+    <button onclick="voiceInput('evaluator')">🎤</button>
+  </div>
+</div>
+
+<button onclick="exportCSV()">📄 CSV出力</button>
+
+<div id="samples"></div>
+
+<script>
+const SAMPLE_NAMES=[
+  "GⅢ8 11.5 DR-L(現行品)",
+  "24AKA 11.5 DR-L SK1-A",
+  "24AKA 11.5 DR-L SK1-C"
+];
+
+const STORAGE_KEY="golf_eval_fixed";
+
+const items=[
+ {key:"dist",label:"飛距離",meaning:"1:飛ばない / 5:飛ぶ"},
+ {key:"easy",label:"打ちやすさ",meaning:"1:難しい / 5:易しい"},
+ {key:"up",label:"上り易さ",meaning:"1:上がらない / 5:上がる"},
+ {key:"launch",label:"打ち出し(高低)",meaning:"1:低い / 5:高い"},
+ {key:"traj",label:"弾道（昇降軌道）",meaning:"1:吹ける / 5:強い"},
+ {key:"dir",label:"方向性",meaning:"1:悪い / 5:良い"},
+ {key:"dir_launch_ref",label:"打ち出し（左右）",meaning:"5:左 / 3:中 / 1:右"},
+ {key:"dir_traj_ref",label:"弾道（サイド）",meaning:"5:フック / 3:直 / 1:スライス"},
+ {key:"meet",label:"ミート率",meaning:"1:悪い / 5:良い"},
+ {key:"swing",label:"振りやすさ",meaning:"1:振りにくい / 5:振りやすい"},
+ {key:"flex",label:"フレックス",meaning:"1:柔 / 5:硬"},
+ {key:"balance",label:"バランス",meaning:"1:軽 / 5:重"},
+ {key:"grip",label:"グリップ径",meaning:"1:細 / 5:太"},
+ {key:"rank",label:"順位",meaning:"数字が小さいほど良い"},
+ {key:"comment",label:"コメント",meaning:"自由記述"}
+];
+
+function addSample(i,name){
+  const d=document.createElement("div");
+  d.className="card";
+  d.innerHTML=`
+  <div class="header">
+    <strong>サンプル ${i+1}</strong>
+    <button class="toggle-btn" onclick="toggleSample(this)">▲ 折りたたむ</button>
+  </div>
+
+  <div class="topbox">
+    サンプル名<br>
+    <div class="fixed-name">${name}</div>
+  </div>
+
+  <div class="content">
+    <table>
+      <tr><th>項目</th><th>入力</th><th>目安</th></tr>
+      ${items.map(it=>{
+        const id=`s${i}_${it.key}`;
+        return`
+        <tr>
+          <td class="label">${it.label}</td>
+          <td>
+            <div class="input-wrap">
+              ${
+                it.key==="comment"
+                ? `<input type="text" id="${id}" oninput="saveData()">`
+                : `<input type="number" min="1" max="5" step="1" id="${id}" oninput="saveData()">`
+              }
+              <button onclick="voiceInput('${id}')">🎤</button>
+            </div>
+          </td>
+          <td class="meaning">${it.meaning}</td>
+        </tr>`;
+      }).join("")}
+    </table>
+  </div>`;
+  samples.appendChild(d);
+}
+
+function toggleSample(b){
+  const c=b.closest(".card").querySelector(".content");
+  c.style.display=c.style.display==="none"?"":"none";
+  b.textContent=c.style.display?"▼ 開く":"▲ 折りたたむ";
+}
+
+function voiceInput(id){
+  if(!('webkitSpeechRecognition'in window)){
+    alert("音声入力非対応");
+    return;
+  }
+  const r=new webkitSpeechRecognition();
+  r.lang="ja-JP";
+  r.start();
+  r.onresult=e=>{
+    const t=e.results[0][0].transcript;
+    document.getElementById(id).value=t.replace(/[^\d]/g,'')||t;
+    saveData();
+  };
+}
+
+function saveData(){
+  const d={evaluator:evaluator.value,samples:[]};
+  SAMPLE_NAMES.forEach((n,i)=>{
+    const o={name:n};
+    items.forEach(it=>{
+      const el=document.getElementById(`s${i}_${it.key}`);
+      o[it.key]=el?el.value:"";
+    });
+    d.samples.push(o);
+  });
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(d));
+}
+
+function loadData(){
+  SAMPLE_NAMES.forEach((name, i) => addSample(i, name));
+  const r=localStorage.getItem(STORAGE_KEY);
+  if(!r)return;
+  const d=JSON.parse(r);
+  evaluator.value=d.evaluator||"";
+  d.samples.forEach((s,i)=>{
+    items.forEach(it=>{
+      const el=document.getElementById(`s${i}_${it.key}`);
+      if(el)el.value=s[it.key]||"";
+    });
+  });
+}
+
+function exportCSV(){
+  if(!evaluator.value.trim()){alert("評価者名必須");return;}
+  const rows=[];
+  rows.push(["評価者","日時","サンプル名",...items.map(i=>i.label)]);
+  const now=new Date().toLocaleString();
+  SAMPLE_NAMES.forEach((n,i)=>{
+    const r=[evaluator.value,now,n];
+    items.forEach(it=>r.push(document.getElementById(`s${i}_${it.key}`).value));
+    rows.push(r);
+  });
+  const csv="\uFEFF"+rows.map(r=>r.map(v=>`"${v}"`).join(",")).join("\n");
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  a.download="golf_eval.csv";
+  a.click();
+}
+
+loadData();
+</script>
+
+</body>
+</html>
+
